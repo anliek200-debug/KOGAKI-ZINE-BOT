@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Каталог мерча</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        :root {
+            --bg-color: var(--tg-theme-bg-color, #18181b);
+            --secondary-bg: var(--tg-theme-secondary-bg-color, #27272a);
+            --text-color: var(--tg-theme-text-color, #f4f4f5);
+            --hint-color: var(--tg-theme-hint-color, #a1a1aa);
+            --accent-color: var(--tg-theme-button-color, #ec4899);
+            --accent-text: var(--tg-theme-button-text-color, #ffffff);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); padding-bottom: 90px; }
+
+        .header { position: sticky; top: 0; background: var(--bg-color); z-index: 10; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+        .header h1 { font-size: 18px; margin-bottom: 10px; }
+
+        .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+        .tabs::-webkit-scrollbar { display: none; }
+        .tab-btn {
+            background: var(--secondary-bg); color: var(--text-color); border: none;
+            padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: 600;
+            white-space: nowrap; cursor: pointer; transition: 0.2s;
+        }
+        .tab-btn.active { background: var(--accent-color); color: var(--accent-text); }
+
+        .filter-bar { padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+        .filter-bar label { font-size: 13px; color: var(--hint-color); }
+        .filter-select {
+            flex: 1; background: var(--secondary-bg); color: var(--text-color);
+            border: 1px solid rgba(255,255,255,0.1); padding: 8px 12px; border-radius: 10px; font-size: 14px;
+        }
+        /* Сетка товаров */
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 8px 16px; }
+        .card {
+            background: var(--secondary-bg); border-radius: 14px; overflow: hidden;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+        .card img { width: 100%; height: 150px; object-fit: cover; background: #3f3f46; }
+        .card-body { padding: 10px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+        .badge { font-size: 10px; color: var(--accent-color); font-weight: 700; text-transform: uppercase; }
+        .title { font-size: 14px; font-weight: 600; line-height: 1.2; }
+        .price { font-size: 15px; font-weight: 700; margin-top: auto; }
+
+        /* Кнопки управления количеством */
+        .controls { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+        .btn-add {
+            width: 100%; background: var(--accent-color); color: var(--accent-text);
+            border: none; padding: 8px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer;
+        }
+        .qty-box { display: flex; align-items: center; justify-content: space-between; width: 100%; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 2px; }
+        .qty-btn {
+            width: 30px; height: 28px; border: none; background: var(--accent-color); color: var(--accent-text);
+            border-radius: 6px; font-weight: bold; font-size: 16px; cursor: pointer;
+        }
+        .qty-val { font-weight: 600; font-size: 14px; }
+
+        /* Нижняя панель корзины */
+        .cart-bar {
+            position: fixed; bottom: 0; left: 0; right: 0; background: var(--secondary-bg);
+            padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.1);
+            display: flex; align-items: center; justify-content: space-between; z-index: 20;
+        }
+        .cart-info { display: flex; flex-direction: column; }
+        .cart-count { font-size: 12px; color: var(--hint-color); }
+        .cart-total { font-size: 17px; font-weight: 700; }
+        .checkout-btn {
+            background: var(--accent-color); color: var(--accent-text); border: none;
+            padding: 12px 18px; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer;
+        }
+        .checkout-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>✨ Каталог мерча</h1>
+        <div class="tabs" id="themeTabs"></div>
+    </div>
+
+    <div class="filter-bar">
+        <label for="typeFilter">Тип мерча:</label>
+        <select id="typeFilter" class="filter-select" onchange="renderProducts()">
+            <option value="ALL">Все типы</option>
+        </select>
+    </div>
+
+    <div class="grid" id="productGrid"></div>
+
+    <div class="cart-bar">
+        <div class="cart-info">
+            <span class="cart-count" id="cartCount">Корзина пуста</span>
+            <span class="cart-total" id="cartTotal">0 ₽</span>
+        </div>
+        <button class="checkout-btn" id="checkoutBtn" disabled onclick="sendCartToTelegram()">
+            В Telegram ➔
+        </button>
+    </div>
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        // Список товаров (сюда можно добавлять новые позиции)
+        const PRODUCTS = [
+            { id: 1, title: "Акриловый стенд Фурина", theme: "Genshin Impact", type: "Стенды", price: 850, img: "https://placehold.co" },
+            { id: 2, title: "Голографический значок", theme: "Genshin Impact", type: "Значки", price: 250, img: "https://placehold.co" },
+            { id: 3, title: "Акриловый брелок Кафка", theme: "Honkai: Star Rail", type: "Брелоки", price: 350, img: "https://placehold.co" },
+            { id: 4, title: "Стикерпак А4 (глянец)", theme: "Honkai: Star Rail", type: "Стикеры", price: 300, img: "https://placehold.co" },
+            { id: 5, title: "Открытка с золотым тиснением", theme: "Ориджинал", type: "Открытки", price: 150, img: "https://placehold.co" },
+            { id: 6, title: "Парный брелок-сердечко", theme: "Ориджинал", type: "Брелоки", price: 400, img: "https://placehold.co" }
+        ];
+
+        let selectedTheme = "ALL";
+        let cart = {};
+
+        function initFilters() {
+            const themes = ["ALL", ...new Set(PRODUCTS.map(p => p.theme))];
+            const tabsContainer = document.getElementById("themeTabs");
+            tabsContainer.innerHTML = themes.map(t => `
+                <button class="tab-btn ${t === selectedTheme ? 'active' : ''}" onclick="selectTheme('${t}')">
+                    ${t === "ALL" ? "Все темы" : t}
+                </button>
+            `).join("");
+
+            const types = [...new Set(PRODUCTS.map(p => p.type))];
+            const select = document.getElementById("typeFilter");
+            types.forEach(type => {
+                const opt = document.createElement("option");
+                opt.value = type;
+                opt.textContent = type;
+                select.appendChild(opt);
+            });
+        }
+
+        function selectTheme(theme) {
+            selectedTheme = theme;
+            document.querySelectorAll(".tab-btn").forEach(btn => {
+                btn.classList.toggle("active", btn.textContent.trim() === (theme === "ALL" ? "Все темы" : theme));
+            });
+            renderProducts();
+        }
+
+        function renderProducts() {
+            const selectedType = document.getElementById("typeFilter").value;
+            const grid = document.getElementById("productGrid");
+
+            const filtered = PRODUCTS.filter(p => {
+                const matchTheme = selectedTheme === "ALL" || p.theme === selectedTheme;
+                const matchType = selectedType === "ALL" || p.type === selectedType;
+                return matchTheme && matchType;
+            });
+
+            grid.innerHTML = filtered.map(p => {
+                const qty = cart[p.id] || 0;
+                const controlsHtml = qty === 0
+                    ? `<button class="btn-add" onclick="changeQty(${p.id}, 1)">+ В корзину</button>`
+                    : `<div class="qty-box">
+                        <button class="qty-btn" onclick="changeQty(${p.id}, -1)">−</button>
+                        <span class="qty-val">${qty}</span>
+                        <button class="qty-btn" onclick="changeQty(${p.id}, 1)">+</button>
+                       </div>`;
+
+                return `
+                    <div class="card">
+                        <img src="${p.img}" alt="${p.title}">
+                        <div class="card-body">
+                            <span class="badge">${p.theme} • ${p.type}</span>
+                            <div class="title">${p.title}</div>
+                            <div class="price">${p.price} ₽</div>
+                            <div class="controls">${controlsHtml}</div>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        function changeQty(id, delta) {
+            const newQty = (cart[id] || 0) + delta;
+            if (newQty <= 0) {
+                delete cart[id];
+            } else {
+                cart[id] = newQty;
+            }
+            renderProducts();
+            updateCartBar();
+        }
+
+        function updateCartBar() {
+            let totalQty = 0;
+            let totalPrice = 0;
+            for (const [id, qty] of Object.entries(cart)) {
+                const prod = PRODUCTS.find(p => p.id === Number(id));
+                if (prod) {
+                    totalQty += qty;
+                    totalPrice += prod.price * qty;
+                }
+            }
+            document.getElementById("cartCount").textContent = totalQty > 0 ? `Товаров: ${totalQty} шт.` : "Корзина пуста";
+            document.getElementById("cartTotal").textContent = `${totalPrice} ₽`;
+            document.getElementById("checkoutBtn").disabled = totalQty === 0;
+        }
+
+        function sendCartToTelegram() {
+            const items = [];
+            let total = 0;
+            for (const [id, qty] of Object.entries(cart)) {
+                const prod = PRODUCTS.find(p => p.id === Number(id));
+                if (prod) {
+                    items.push({ id: prod.id, title: prod.title, theme: prod.theme, price: prod.price, qty });
+                    total += prod.price * qty;
+                }
+            }
+            tg.sendData(JSON.stringify({ items, total }));
+        }
+
+        initFilters();
+        renderProducts();
+    </script>
+</body>
+</html>

@@ -1,5 +1,13 @@
 [
   {
+    "id": 2,
+    "title": "Ьаа",
+    "theme": "Ала",
+    "type": "Лалаа",
+    "price": 383,
+    "img": "https://placehold.co/300x300/27272a/ec4899.png"
+  },
+  {
     "id": 1,
     "title": "Тестовый значок",
     "theme": "Ориджинал",

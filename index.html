@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Каталог мерча</title>
-    <script src="https://telegram.org"></script>
     <style>
         :root {
             --bg-color: var(--tg-theme-bg-color, #18181b);
@@ -36,7 +35,7 @@
             flex: 1; background: var(--secondary-bg); color: var(--text-color);
             border: 1px solid rgba(255,255,255,0.1); padding: 8px 12px; border-radius: 10px; font-size: 14px;
         }
-        /* Сетка товаров */
+
         .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 8px 16px; }
         .card {
             background: var(--secondary-bg); border-radius: 14px; overflow: hidden;
@@ -48,7 +47,6 @@
         .title { font-size: 14px; font-weight: 600; line-height: 1.2; }
         .price { font-size: 15px; font-weight: 700; margin-top: auto; }
 
-        /* Кнопки управления количеством */
         .controls { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
         .btn-add {
             width: 100%; background: var(--accent-color); color: var(--accent-text);
@@ -61,7 +59,6 @@
         }
         .qty-val { font-weight: 600; font-size: 14px; }
 
-        /* Нижняя панель корзины */
         .cart-bar {
             position: fixed; bottom: 0; left: 0; right: 0; background: var(--secondary-bg);
             padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.1);
@@ -103,21 +100,37 @@
         </button>
     </div>
     <script>
-        const tg = window.Telegram.WebApp;
-        tg.expand();
-
-        // Список товаров (сюда можно добавлять новые позиции)
-        const PRODUCTS = [
-            { id: 1, title: "Акриловый стенд Фурина", theme: "Genshin Impact", type: "Стенды", price: 850, img: "https://placehold.co" },
-            { id: 2, title: "Голографический значок", theme: "Genshin Impact", type: "Значки", price: 250, img: "https://placehold.co" },
-            { id: 3, title: "Акриловый брелок Кафка", theme: "Honkai: Star Rail", type: "Брелоки", price: 350, img: "https://placehold.co" },
-            { id: 4, title: "Стикерпак А4 (глянец)", theme: "Honkai: Star Rail", type: "Стикеры", price: 300, img: "https://placehold.co" },
-            { id: 5, title: "Открытка с золотым тиснением", theme: "Ориджинал", type: "Открытки", price: 150, img: "https://placehold.co" },
-            { id: 6, title: "Парный брелок-сердечко", theme: "Ориджинал", type: "Брелоки", price: 400, img: "https://placehold.co" }
-        ];
-
+        let PRODUCTS = [];
         let selectedTheme = "ALL";
         let cart = {};
+
+        // Загружаем Telegram WebApp SDK безопасно без обрезания ссылки
+        function loadTgSdk(callback) {
+            const s = document.createElement("script");
+            s.src = "https://" + "telegram.org" + "/js/telegram-web-app.js";
+            s.onload = () => {
+                if (window.Telegram && window.Telegram.WebApp) {
+                    window.Telegram.WebApp.expand();
+                }
+                callback();
+            };
+            s.onerror = callback;
+            document.head.appendChild(s);
+        }
+
+        // Загружаем актуальные товары из products.json (с параметром времени, чтобы не кэшировались)
+        async function loadProducts() {
+            try {
+                const res = await fetch("products.json?t=" + Date.now());
+                if (res.ok) {
+                    PRODUCTS = await res.json();
+                }
+            } catch (e) {
+                console.error("Ошибка загрузки products.json:", e);
+            }
+            initFilters();
+            renderProducts();
+        }
 
         function initFilters() {
             const themes = ["ALL", ...new Set(PRODUCTS.map(p => p.theme))];
@@ -130,6 +143,7 @@
 
             const types = [...new Set(PRODUCTS.map(p => p.type))];
             const select = document.getElementById("typeFilter");
+            select.innerHTML = '<option value="ALL">Все типы</option>';
             types.forEach(type => {
                 const opt = document.createElement("option");
                 opt.value = type;
@@ -155,6 +169,11 @@
                 const matchType = selectedType === "ALL" || p.type === selectedType;
                 return matchTheme && matchType;
             });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: var(--hint-color); padding: 20px;">Товаров пока нет</p>';
+                return;
+            }
 
             grid.innerHTML = filtered.map(p => {
                 const qty = cart[p.id] || 0;
@@ -216,11 +235,14 @@
                     total += prod.price * qty;
                 }
             }
-            tg.sendData(JSON.stringify({ items, total }));
+            if (window.Telegram && window.Telegram.WebApp) {
+                window.Telegram.WebApp.sendData(JSON.stringify({ items, total }));
+            } else {
+                alert("Откройте этот сайт через кнопку внутри Telegram-бота!");
+            }
         }
 
-        initFilters();
-        renderProducts();
+        loadTgSdk(loadProducts);
     </script>
 </body>
 </html>
